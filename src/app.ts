@@ -3,6 +3,7 @@ import express from "express";
 import cors from "cors";
 import { toNodeHandler } from "better-auth/node";
 import { auth } from "./config/auth.js";
+import serviceRoutes from "./routes/service.route.js";
 
 const app = express();
 
@@ -20,6 +21,7 @@ app.all("/api/auth/*splat", toNodeHandler(auth));
 
 // JSON middleware
 app.use(express.json());
+app.use("/api/services", serviceRoutes);
 
 // Home route
 app.get("/", (_req, res) => {
