@@ -1,6 +1,8 @@
 
 import express from "express";
 import cors from "cors";
+import { toNodeHandler } from "better-auth/node";
+import { auth } from "./config/auth.js";
 
 const app = express();
 
@@ -12,7 +14,14 @@ app.use(
   })
 );
 
-// Health check route
+// Better Auth handler
+// Must be registered before express.json()
+app.all("/api/auth/*splat", toNodeHandler(auth));
+
+// JSON middleware
+app.use(express.json());
+
+// Home route
 app.get("/", (_req, res) => {
   res.status(200).json({
     success: true,
@@ -20,14 +29,12 @@ app.get("/", (_req, res) => {
   });
 });
 
+// Health check
 app.get("/api/health", (_req, res) => {
   res.status(200).json({
     success: true,
     message: "WedPlan Server is running!",
   });
 });
-
-// JSON middleware
-app.use(express.json());
 
 export default app;

@@ -1,5 +1,5 @@
 
-import { MongoClient, Db } from "mongodb";
+import { MongoClient } from "mongodb";
 
 const MONGODB_URI = process.env.MONGODB_URI;
 
@@ -7,29 +7,35 @@ if (!MONGODB_URI) {
   throw new Error("MONGODB_URI is missing from environment variables");
 }
 
-const client = new MongoClient(MONGODB_URI);
+// Shared MongoDB client for the entire backend
+export const client = new MongoClient(MONGODB_URI);
 
-let database: Db;
+// Shared WedPlan database
+export const db = client.db("wedplan");
 
-export const connectDB = async (): Promise<Db> => {
+let isConnected = false;
+
+export const connectDB = async () => {
   try {
-    await client.connect();
+    if (!isConnected) {
+      await client.connect();
+      await db.command({ ping: 1 });
 
-    database = client.db("wedplan");
+      isConnected = true;
+      console.log("MongoDB connected successfully!");
+    }
 
-    console.log("MongoDB connected successfully!");
-
-    return database;
+    return db;
   } catch (error) {
     console.error("MongoDB connection failed:", error);
     throw error;
   }
 };
 
-export const getDB = (): Db => {
-  if (!database) {
+export const getDB = () => {
+  if (!isConnected) {
     throw new Error("Database is not connected yet");
   }
 
-  return database;
+  return db;
 };
