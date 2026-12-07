@@ -1,6 +1,8 @@
 
 import type { Request, Response, NextFunction } from "express";
+import { ObjectId } from "mongodb";
 import { auth } from "../config/auth.js";
+import { getDB } from "../config/db.js";
 
 export const requireVendor = async (
   req: Request,
@@ -8,6 +10,7 @@ export const requireVendor = async (
   next: NextFunction
 ) => {
   try {
+    // Get request headers for Better Auth session
     const headers = new Headers();
 
     for (const [key, value] of Object.entries(req.headers)) {
@@ -19,6 +22,7 @@ export const requireVendor = async (
       }
     }
 
+    // Check user session
     const session = await auth.api.getSession({
       headers,
     });
@@ -30,13 +34,47 @@ export const requireVendor = async (
       });
     }
 
+    // Check vendor role
     if (session.user.role !== "vendor") {
       return res.status(403).json({
         success: false,
-        message: "Only vendors can upload service images.",
+        message: "Only vendors can access this resource.",
       });
     }
 
+    // Validate user ID
+    const userId = session.user.id;
+
+    if (!ObjectId.isValid(userId)) {
+      return res.status(401).json({
+        success: false,
+        message: "Invalid user session.",
+      });
+    }
+
+    // Find user in MongoDB
+    const db = getDB();
+
+    const user = await db.collection("user").findOne({
+      _id: new ObjectId(userId),
+    });
+
+    if (!user) {
+      return res.status(401).json({
+        success: false,
+        message: "User account not found.",
+      });
+    }
+
+    // Block users whose accounts are blocked
+    if (user.isBlocked === true) {
+      return res.status(403).json({
+        success: false,
+        message: "Your account has been blocked. Please contact support.",
+      });
+    }
+
+    // Allow active vendors
     return next();
   } catch (error) {
     console.error("Vendor authentication error:", error);
