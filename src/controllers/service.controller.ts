@@ -1,6 +1,7 @@
 
 import type { Request, Response } from "express";
 import { fromNodeHeaders } from "better-auth/node";
+import { ObjectId } from "mongodb";
 import { auth } from "../config/auth.js";
 import { getDB } from "../config/db.js";
 import type {
@@ -8,9 +9,9 @@ import type {
   ServiceDocument,
 } from "../models/service.model.js";
 
+// Create Service (Vendor)
 export const createService = async (req: Request, res: Response) => {
   try {
-    // Verify logged-in user
     const session = await auth.api.getSession({
       headers: fromNodeHeaders(req.headers),
     });
@@ -22,7 +23,6 @@ export const createService = async (req: Request, res: Response) => {
       });
     }
 
-    // Only vendors can create services
     if (session.user.role !== "vendor") {
       return res.status(403).json({
         success: false,
@@ -39,7 +39,6 @@ export const createService = async (req: Request, res: Response) => {
       images,
     } = req.body as CreateServiceInput;
 
-    // Validate required fields
     if (
       typeof title !== "string" ||
       title.trim().length < 3 ||
@@ -90,6 +89,8 @@ export const createService = async (req: Request, res: Response) => {
     });
   }
 };
+
+// Get Vendor's Services
 export const getMyServices = async (req: Request, res: Response) => {
   try {
     const session = await auth.api.getSession({
@@ -126,6 +127,128 @@ export const getMyServices = async (req: Request, res: Response) => {
     return res.status(500).json({
       success: false,
       message: "Failed to load your services.",
+    });
+  }
+};
+
+// Get All Pending Services (Admin)
+export const getPendingServices = async (
+  req: Request,
+  res: Response
+) => {
+  try {
+    const services = await getDB()
+      .collection<ServiceDocument>("services")
+      .find({ status: "pending" })
+      .sort({ createdAt: -1 })
+      .toArray();
+
+    return res.status(200).json({
+      success: true,
+      services,
+    });
+  } catch (error) {
+    console.error("Get pending services error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to load pending services.",
+    });
+  }
+};
+
+// Approve Service (Admin)
+export const approveService = async (
+  req: Request,
+  res: Response
+) => {
+  try {
+    const id = req.params.id;
+
+    if (typeof id !== "string" || !ObjectId.isValid(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid service ID.",
+      });
+    }
+
+    const result = await getDB()
+      .collection<ServiceDocument>("services")
+      .updateOne(
+        { _id: new ObjectId(id), status: "pending" },
+        {
+          $set: {
+            status: "approved",
+            updatedAt: new Date(),
+          },
+        }
+      );
+
+    if (result.matchedCount === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Pending service not found.",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Service approved successfully.",
+    });
+  } catch (error) {
+    console.error("Approve service error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to approve service.",
+    });
+  }
+};
+
+// Reject Service (Admin)
+export const rejectService = async (
+  req: Request,
+  res: Response
+) => {
+  try {
+    const id = req.params.id;
+
+    if (typeof id !== "string" || !ObjectId.isValid(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid service ID.",
+      });
+    }
+
+    const result = await getDB()
+      .collection<ServiceDocument>("services")
+      .updateOne(
+        { _id: new ObjectId(id), status: "pending" },
+        {
+          $set: {
+            status: "rejected",
+            updatedAt: new Date(),
+          },
+        }
+      );
+
+    if (result.matchedCount === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Pending service not found.",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Service rejected successfully.",
+    });
+  } catch (error) {
+    console.error("Reject service error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to reject service.",
     });
   }
 };

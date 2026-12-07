@@ -41,7 +41,7 @@ export const auth = betterAuth({
   user: {
     additionalFields: {
       role: {
-        type: ["customer", "vendor"],
+        type: ["customer", "vendor", "admin"],
         required: false,
         defaultValue: "customer",
         input: false,
@@ -57,34 +57,34 @@ export const auth = betterAuth({
     },
   },
 
- databaseHooks: {
-  user: {
-    create: {
-      before: async (user, ctx) => {
-        const userData = user as typeof user & {
-          requestedRole?: string;
-        };
+  databaseHooks: {
+    user: {
+      create: {
+        before: async (user, ctx) => {
+          const userData = user as typeof user & {
+            requestedRole?: string;
+          };
 
-        const { requestedRole: userRequestedRole, ...userFields } =
-          userData;
+          const { requestedRole: userRequestedRole, ...userFields } =
+            userData;
 
-        const body = ctx?.body as
-          | { requestedRole?: string }
-          | undefined;
+          const body = ctx?.body as
+            | { requestedRole?: string }
+            | undefined;
 
-        const requestedRole =
-          body?.requestedRole || userRequestedRole;
+          const requestedRole =
+            body?.requestedRole || userRequestedRole;
 
-        return {
-          data: {
-            ...userFields,
-            role: requestedRole === "vendor" ? "vendor" : "customer",
-          },
-        };
+          return {
+            data: {
+              ...userFields,
+              role: requestedRole === "vendor" ? "vendor" : "customer",
+            },
+          };
+        },
       },
     },
   },
-},
 
   plugins: [jwt()],
 });
