@@ -7,6 +7,7 @@ import { auth } from "./config/auth.js";
 import serviceRoutes from "./routes/service.route.js";
 import uploadRoutes from "./routes/upload.route.js";
 import adminRoutes from "./routes/admin.route.js";
+import bookingRoutes from "./routes/booking.route.js";
 
 const app = express();
 
@@ -29,6 +30,7 @@ app.use(express.json());
 app.use("/api/services", serviceRoutes);
 app.use("/api/uploads", uploadRoutes);
 app.use("/api/admin", adminRoutes);
+app.use("/api/bookings", bookingRoutes);
 
 // Home route
 app.get("/", (_req, res) => {

@@ -131,6 +131,97 @@ export const getMyServices = async (req: Request, res: Response) => {
   }
 };
 
+// Get Public Services (Customer / Visitor)
+// Only approved and active services are visible.
+export const getPublicServices = async (req: Request, res: Response) => {
+  try {
+    const { search, category, location } = req.query;
+
+    const filter: Record<string, unknown> = {
+      status: "approved",
+      isActive: true,
+    };
+
+    if (typeof search === "string" && search.trim()) {
+      filter.title = {
+        $regex: search.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+        $options: "i",
+      };
+    }
+
+    if (typeof category === "string" && category.trim()) {
+      filter.category = category.trim();
+    }
+
+    if (typeof location === "string" && location.trim()) {
+      filter.location = {
+        $regex: location.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+        $options: "i",
+      };
+    }
+
+    const services = await getDB()
+      .collection<ServiceDocument>("services")
+      .find(filter)
+      .sort({ createdAt: -1 })
+      .toArray();
+
+    return res.status(200).json({
+      success: true,
+      total: services.length,
+      services,
+    });
+  } catch (error) {
+    console.error("Get public services error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to load services.",
+    });
+  }
+};
+
+// Get Single Service Details
+export const getServiceById = async (req: Request, res: Response) => {
+  try {
+    const id = req.params.id;
+
+    if (typeof id !== "string" || !ObjectId.isValid(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid service ID.",
+      });
+    }
+
+    const service = await getDB()
+      .collection<ServiceDocument>("services")
+      .findOne({
+        _id: new ObjectId(id),
+        status: "approved",
+        isActive: true,
+      });
+
+    if (!service) {
+      return res.status(404).json({
+        success: false,
+        message: "Service not found or unavailable.",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      service,
+    });
+  } catch (error) {
+    console.error("Get service details error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to load service details.",
+    });
+  }
+};
+
 // Get All Pending Services (Admin)
 export const getPendingServices = async (
   req: Request,

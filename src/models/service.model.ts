@@ -1,8 +1,10 @@
 
 import { ObjectId } from "mongodb";
 
+// Service approval status
 export type ServiceStatus = "pending" | "approved" | "rejected";
 
+// Service document
 export interface ServiceDocument {
   _id?: ObjectId;
 
@@ -26,6 +28,7 @@ export interface ServiceDocument {
   updatedAt: Date;
 }
 
+// Create service input
 export interface CreateServiceInput {
   title: string;
   category: string;

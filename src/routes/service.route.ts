@@ -4,6 +4,8 @@ import { Router } from "express";
 import {
   createService,
   getMyServices,
+  getPublicServices,
+  getServiceById,
   getPendingServices,
   approveService,
   rejectService,
@@ -21,5 +23,9 @@ router.post("/", createService);
 router.get("/admin/pending", requireAdmin, getPendingServices);
 router.patch("/admin/:id/approve", requireAdmin, approveService);
 router.patch("/admin/:id/reject", requireAdmin, rejectService);
+
+// Public routes
+router.get("/", getPublicServices);
+router.get("/:id", getServiceById);
 
 export default router;
