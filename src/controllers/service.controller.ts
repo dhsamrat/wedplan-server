@@ -436,3 +436,268 @@ export const deleteService = async (
     });
   }
 };
+
+
+// ==========================================
+// Update Service (Vendor)
+// ==========================================
+
+export const updateVendorService = async (
+  req: Request,
+  res: Response
+) => {
+  try {
+    const session = await auth.api.getSession({
+      headers: fromNodeHeaders(req.headers),
+    });
+
+    if (!session) {
+      return res.status(401).json({
+        success: false,
+        message: "You must sign in first.",
+      });
+    }
+
+    if (session.user.role !== "vendor") {
+      return res.status(403).json({
+        success: false,
+        message: "Only vendors can update services.",
+      });
+    }
+
+    const id = req.params.id;
+
+    if (typeof id !== "string" || !ObjectId.isValid(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid service ID.",
+      });
+    }
+
+    const {
+      title,
+      category,
+      description,
+      price,
+      location,
+      images,
+    } = req.body;
+
+    if (
+      typeof title !== "string" ||
+      title.trim().length < 3 ||
+      typeof category !== "string" ||
+      !category.trim() ||
+      typeof description !== "string" ||
+      description.trim().length < 20 ||
+      typeof location !== "string" ||
+      !location.trim() ||
+      !Number.isFinite(Number(price)) ||
+      Number(price) <= 0 ||
+      (images !== undefined &&
+        (!Array.isArray(images) ||
+          !images.every((image: unknown) => typeof image === "string")))
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Please provide valid service information.",
+      });
+    }
+
+    const result = await getDB()
+      .collection<ServiceDocument>("services")
+      .updateOne(
+        {
+          _id: new ObjectId(id),
+          vendorId: session.user.id,
+        },
+        {
+          $set: {
+            title: title.trim(),
+            category: category.trim(),
+            description: description.trim(),
+            price: Number(price),
+            location: location.trim(),
+            ...(images !== undefined ? { images } : {}),
+            status: "pending",
+            updatedAt: new Date(),
+          },
+        }
+      );
+
+    if (result.matchedCount === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Your service was not found.",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Service updated and submitted for admin review.",
+    });
+  } catch (error) {
+    console.error("Update vendor service error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to update service.",
+    });
+  }
+};
+
+// ==========================================
+// Delete Service (Vendor)
+// ==========================================
+
+export const deleteVendorService = async (
+  req: Request,
+  res: Response
+) => {
+  try {
+    const session = await auth.api.getSession({
+      headers: fromNodeHeaders(req.headers),
+    });
+
+    if (!session) {
+      return res.status(401).json({
+        success: false,
+        message: "You must sign in first.",
+      });
+    }
+
+    if (session.user.role !== "vendor") {
+      return res.status(403).json({
+        success: false,
+        message: "Only vendors can delete services.",
+      });
+    }
+
+    const id = req.params.id;
+
+    if (typeof id !== "string" || !ObjectId.isValid(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid service ID.",
+      });
+    }
+
+    const result = await getDB()
+      .collection<ServiceDocument>("services")
+      .deleteOne({
+        _id: new ObjectId(id),
+        vendorId: session.user.id,
+      });
+
+    if (result.deletedCount === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Your service was not found.",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Service deleted successfully.",
+    });
+  } catch (error) {
+    console.error("Delete vendor service error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to delete service.",
+    });
+  }
+};
+
+// ==========================================
+// Update Service Availability (Vendor)
+// ==========================================
+
+export const updateServiceAvailability = async (
+  req: Request,
+  res: Response
+) => {
+  try {
+    const session = await auth.api.getSession({
+      headers: fromNodeHeaders(req.headers),
+    });
+
+    if (!session) {
+      return res.status(401).json({
+        success: false,
+        message: "You must sign in first.",
+      });
+    }
+
+    if (session.user.role !== "vendor") {
+      return res.status(403).json({
+        success: false,
+        message: "Only vendors can update service availability.",
+      });
+    }
+
+    const id = req.params.id;
+    const { isActive } = req.body;
+
+    if (typeof id !== "string" || !ObjectId.isValid(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid service ID.",
+      });
+    }
+
+    if (typeof isActive !== "boolean") {
+      return res.status(400).json({
+        success: false,
+        message: "Availability must be true or false.",
+      });
+    }
+
+   const filter: {
+  _id: ObjectId;
+  vendorId: string;
+  status?: ServiceDocument["status"];
+} = {
+  _id: new ObjectId(id),
+  vendorId: session.user.id,
+};
+    // Only approved services can be activated.
+    if (isActive) {
+      filter.status = "approved";
+    }
+
+    const result = await getDB()
+      .collection<ServiceDocument>("services")
+      .updateOne(
+        filter,
+        {
+          $set: {
+            isActive,
+            updatedAt: new Date(),
+          },
+        }
+      );
+
+    if (result.matchedCount === 0) {
+      return res.status(404).json({
+        success: false,
+        message: isActive
+          ? "Approved service not found. Pending or rejected services cannot be activated."
+          : "Your service was not found.",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: `Service ${isActive ? "activated" : "deactivated"} successfully.`,
+    });
+  } catch (error) {
+    console.error("Update service availability error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to update service availability.",
+    });
+  }
+};
