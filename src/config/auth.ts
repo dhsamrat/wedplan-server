@@ -54,6 +54,19 @@ export const auth = betterAuth({
         input: true,
         returned: false,
       },
+
+      subscriptionPlan: {
+  type: ["free", "premium"],
+  required: false,
+  defaultValue: "free",
+  input: false,
+},
+
+subscriptionExpiresAt: {
+  type: "date",
+  required: false,
+  input: false,
+},
     },
   },
 

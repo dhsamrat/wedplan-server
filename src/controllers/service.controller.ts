@@ -10,6 +10,9 @@ import type {
 } from "../models/service.model.js";
 
 // Create Service (Vendor)
+
+
+
 export const createService = async (req: Request, res: Response) => {
   try {
     const session = await auth.api.getSession({
@@ -30,6 +33,67 @@ export const createService = async (req: Request, res: Response) => {
       });
     }
 
+    const db = getDB();
+
+    const vendorId = new ObjectId(session.user.id);
+
+    const vendor = await db.collection("user").findOne({
+      _id: vendorId,
+    });
+
+    if (!vendor) {
+      return res.status(404).json({
+        success: false,
+        message: "Vendor account not found.",
+      });
+    }
+
+    // Check Premium subscription expiry.
+    const expiryDate = vendor.subscriptionExpiresAt
+      ? new Date(vendor.subscriptionExpiresAt as Date | string)
+      : null;
+
+    const subscriptionExpired =
+      vendor.subscriptionPlan === "premium" &&
+      expiryDate !== null &&
+      expiryDate.getTime() <= Date.now();
+
+    if (subscriptionExpired) {
+      await db.collection("user").updateOne(
+        { _id: vendorId },
+        {
+          $set: {
+            subscriptionPlan: "free",
+          },
+        }
+      );
+    }
+
+    const isPremium =
+      vendor.subscriptionPlan === "premium" &&
+      !subscriptionExpired;
+
+    const subscriptionPlan = isPremium ? "premium" : "free";
+
+    // Free Plan: Maximum 3 active services.
+    if (!isPremium) {
+      const activeServiceCount = await db
+        .collection<ServiceDocument>("services")
+        .countDocuments({
+          vendorId: session.user.id,
+          isActive: true,
+        });
+
+      if (activeServiceCount >= 3) {
+        return res.status(403).json({
+          success: false,
+          message:
+            "Free Plan allows only 3 active services. Upgrade to Premium for unlimited services.",
+          code: "FREE_PLAN_LIMIT_REACHED",
+        });
+      }
+    }
+
     const {
       title,
       category,
@@ -39,6 +103,7 @@ export const createService = async (req: Request, res: Response) => {
       images,
     } = req.body as CreateServiceInput;
 
+    // Validate service information.
     if (
       typeof title !== "string" ||
       title.trim().length < 3 ||
@@ -49,7 +114,12 @@ export const createService = async (req: Request, res: Response) => {
       typeof location !== "string" ||
       !location.trim() ||
       !Number.isFinite(Number(price)) ||
-      Number(price) <= 0
+      Number(price) <= 0 ||
+      (images !== undefined &&
+        (!Array.isArray(images) ||
+          !images.every(
+            (image: unknown) => typeof image === "string"
+          )))
     ) {
       return res.status(400).json({
         success: false,
@@ -71,7 +141,7 @@ export const createService = async (req: Request, res: Response) => {
       updatedAt: new Date(),
     };
 
-    const result = await getDB()
+    const result = await db
       .collection<ServiceDocument>("services")
       .insertOne(service);
 
@@ -79,6 +149,7 @@ export const createService = async (req: Request, res: Response) => {
       success: true,
       message: "Service submitted successfully for admin review.",
       serviceId: result.insertedId,
+      subscriptionPlan,
     });
   } catch (error) {
     console.error("Create service error:", error);
@@ -89,6 +160,7 @@ export const createService = async (req: Request, res: Response) => {
     });
   }
 };
+
 
 // Get Vendor's Services
 export const getMyServices = async (req: Request, res: Response) => {
@@ -654,23 +726,92 @@ export const updateServiceAvailability = async (
       });
     }
 
-   const filter: {
-  _id: ObjectId;
-  vendorId: string;
-  status?: ServiceDocument["status"];
-} = {
-  _id: new ObjectId(id),
-  vendorId: session.user.id,
-};
-    // Only approved services can be activated.
-    if (isActive) {
-      filter.status = "approved";
+    const db = getDB();
+
+    const vendor = await db.collection("user").findOne({
+      _id: new ObjectId(session.user.id),
+    });
+
+    if (!vendor) {
+      return res.status(404).json({
+        success: false,
+        message: "Vendor account not found.",
+      });
     }
 
-    const result = await getDB()
+    // Check whether Premium membership is still valid.
+    const expiryDate = vendor.subscriptionExpiresAt
+      ? new Date(
+          vendor.subscriptionExpiresAt as Date | string
+        )
+      : null;
+
+    const isPremium =
+      vendor.subscriptionPlan === "premium" &&
+      (!expiryDate || expiryDate.getTime() > Date.now());
+
+    // Automatically downgrade expired Premium accounts.
+    if (
+      vendor.subscriptionPlan === "premium" &&
+      expiryDate &&
+      expiryDate.getTime() <= Date.now()
+    ) {
+      await db.collection("user").updateOne(
+        { _id: new ObjectId(session.user.id) },
+        {
+          $set: {
+            subscriptionPlan: "free",
+          },
+        }
+      );
+    }
+
+    // Only approved services can be activated.
+    if (isActive) {
+      const service = await db
+        .collection<ServiceDocument>("services")
+        .findOne({
+          _id: new ObjectId(id),
+          vendorId: session.user.id,
+          status: "approved",
+        });
+
+      if (!service) {
+        return res.status(404).json({
+          success: false,
+          message:
+            "Approved service not found. Pending or rejected services cannot be activated.",
+        });
+      }
+
+      // Free Plan: maximum 3 active services.
+      if (!isPremium && !service.isActive) {
+        const activeServiceCount = await db
+          .collection<ServiceDocument>("services")
+          .countDocuments({
+            vendorId: session.user.id,
+            isActive: true,
+          });
+
+        if (activeServiceCount >= 3) {
+          return res.status(403).json({
+            success: false,
+            message:
+              "Free Plan allows only 3 active services. Upgrade to Premium for unlimited services.",
+            code: "FREE_PLAN_LIMIT_REACHED",
+          });
+        }
+      }
+    }
+
+    const result = await db
       .collection<ServiceDocument>("services")
       .updateOne(
-        filter,
+        {
+          _id: new ObjectId(id),
+          vendorId: session.user.id,
+          ...(isActive ? { status: "approved" as const } : {}),
+        },
         {
           $set: {
             isActive,
@@ -682,9 +823,7 @@ export const updateServiceAvailability = async (
     if (result.matchedCount === 0) {
       return res.status(404).json({
         success: false,
-        message: isActive
-          ? "Approved service not found. Pending or rejected services cannot be activated."
-          : "Your service was not found.",
+        message: "Your service was not found.",
       });
     }
 
@@ -701,3 +840,5 @@ export const updateServiceAvailability = async (
     });
   }
 };
+
+

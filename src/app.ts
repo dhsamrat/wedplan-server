@@ -8,6 +8,7 @@ import serviceRoutes from "./routes/service.route.js";
 import uploadRoutes from "./routes/upload.route.js";
 import adminRoutes from "./routes/admin.route.js";
 import bookingRoutes from "./routes/booking.route.js";
+import subscriptionRoutes from "./routes/subscription.route.js";
 
 const app = express();
 
@@ -31,6 +32,7 @@ app.use("/api/services", serviceRoutes);
 app.use("/api/uploads", uploadRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/bookings", bookingRoutes);
+app.use("/api/subscriptions", subscriptionRoutes);
 
 // Home route
 app.get("/", (_req, res) => {
