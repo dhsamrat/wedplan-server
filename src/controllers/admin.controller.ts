@@ -235,3 +235,122 @@ const updateUserBlockStatus = async (
     });
   }
 };
+
+
+
+// ==========================================
+// Get All Transactions (Admin)
+// ==========================================
+
+export const getAllTransactions = async (
+  req: Request,
+  res: Response
+) => {
+  try {
+    const db = getDB();
+    const transactionsCollection = db.collection("transactions");
+    const usersCollection = db.collection("user");
+
+    const search =
+      typeof req.query.search === "string"
+        ? req.query.search.trim()
+        : "";
+
+    const status =
+      typeof req.query.status === "string"
+        ? req.query.status.trim()
+        : "";
+
+    const page = Math.max(
+      1,
+      Number.parseInt(String(req.query.page || "1"), 10) || 1
+    );
+
+    const limit = Math.min(
+      50,
+      Math.max(
+        1,
+        Number.parseInt(String(req.query.limit || "10"), 10) || 10
+      )
+    );
+
+    const filter: import("mongodb").Filter<MongoDocument> = {};
+
+    if (status && ["pending", "completed", "failed", "cancelled"].includes(status)) {
+      filter.status = status;
+    }
+
+    if (search) {
+      const escapedSearch = search.replace(
+        /[.*+?^${}()|[\]\\]/g,
+        "\\$&"
+      );
+
+      filter.$or = [
+        { transactionId: { $regex: escapedSearch, $options: "i" } },
+        { customerEmail: { $regex: escapedSearch, $options: "i" } },
+        { customerName: { $regex: escapedSearch, $options: "i" } },
+      ];
+    }
+
+    const totalTransactions =
+      await transactionsCollection.countDocuments(filter);
+
+    const transactions = await transactionsCollection
+      .find(filter)
+      .sort({ createdAt: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .toArray();
+
+    const enrichedTransactions = await Promise.all(
+      transactions.map(async (transaction) => {
+        const customerId = transaction.customerId;
+
+        let customer = null;
+
+        if (typeof customerId === "string" && ObjectId.isValid(customerId)) {
+          customer = await usersCollection.findOne(
+            { _id: new ObjectId(customerId) },
+            {
+              projection: {
+                name: 1,
+                email: 1,
+                image: 1,
+              },
+            }
+          );
+        }
+
+        return {
+          ...transaction,
+          customer: customer
+            ? {
+                name: customer.name,
+                email: customer.email,
+                image: customer.image,
+              }
+            : null,
+        };
+      })
+    );
+
+    return res.status(200).json({
+      success: true,
+      transactions: enrichedTransactions,
+      pagination: {
+        currentPage: page,
+        limit,
+        totalTransactions,
+        totalPages: Math.ceil(totalTransactions / limit),
+      },
+    });
+  } catch (error) {
+    console.error("Get all transactions error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to load transactions.",
+    });
+  }
+};

@@ -6,6 +6,7 @@ import {
   getAllUsers,
   blockUser,
   unblockUser,
+  getAllTransactions,
 } from "../controllers/admin.controller.js";
 
 import { requireAdmin } from "../middleware/require-admin.middleware.js";
@@ -23,5 +24,8 @@ router.patch("/users/:id/block", requireAdmin, blockUser);
 
 // Unblock User
 router.patch("/users/:id/unblock", requireAdmin, unblockUser);
+
+// Get All Transactions
+router.get("/transactions", requireAdmin, getAllTransactions);
 
 export default router;

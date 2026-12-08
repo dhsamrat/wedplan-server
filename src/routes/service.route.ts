@@ -1,4 +1,3 @@
-
 import { Router } from "express";
 
 import {
@@ -7,8 +6,10 @@ import {
   getPublicServices,
   getServiceById,
   getPendingServices,
+  getAllAdminServices,
   approveService,
   rejectService,
+  deleteService,
 } from "../controllers/service.controller.js";
 
 import { requireAdmin } from "../middleware/require-admin.middleware.js";
@@ -21,8 +22,10 @@ router.post("/", createService);
 
 // Admin routes
 router.get("/admin/pending", requireAdmin, getPendingServices);
+router.get("/admin/all", requireAdmin, getAllAdminServices);
 router.patch("/admin/:id/approve", requireAdmin, approveService);
 router.patch("/admin/:id/reject", requireAdmin, rejectService);
+router.delete("/admin/:id", requireAdmin, deleteService);
 
 // Public routes
 router.get("/", getPublicServices);

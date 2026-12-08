@@ -343,3 +343,96 @@ export const rejectService = async (
     });
   }
 };
+
+// Get All Services (Admin)
+export const getAllAdminServices = async (
+  req: Request,
+  res: Response
+) => {
+  try {
+    const { status, search } = req.query;
+
+    const filter: Record<string, unknown> = {};
+
+    // Filter by service status
+    if (
+      typeof status === "string" &&
+      ["pending", "approved", "rejected"].includes(status)
+    ) {
+      filter.status = status;
+    }
+
+    // Search by service title
+    if (typeof search === "string" && search.trim()) {
+      const escapedSearch = search
+        .trim()
+        .replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+      filter.title = {
+        $regex: escapedSearch,
+        $options: "i",
+      };
+    }
+
+    const services = await getDB()
+      .collection<ServiceDocument>("services")
+      .find(filter)
+      .sort({ createdAt: -1 })
+      .toArray();
+
+    return res.status(200).json({
+      success: true,
+      total: services.length,
+      services,
+    });
+  } catch (error) {
+    console.error("Get all admin services error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to load services.",
+    });
+  }
+};
+
+// Delete Service (Admin)
+export const deleteService = async (
+  req: Request,
+  res: Response
+) => {
+  try {
+    const id = req.params.id;
+
+    if (typeof id !== "string" || !ObjectId.isValid(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid service ID.",
+      });
+    }
+
+    const result = await getDB()
+      .collection<ServiceDocument>("services")
+      .deleteOne({
+        _id: new ObjectId(id),
+      });
+
+    if (result.deletedCount === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Service not found.",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Service deleted successfully.",
+    });
+  } catch (error) {
+    console.error("Delete service error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to delete service.",
+    });
+  }
+};
