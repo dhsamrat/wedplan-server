@@ -8,6 +8,9 @@ const BETTER_AUTH_SECRET = process.env.BETTER_AUTH_SECRET;
 const BETTER_AUTH_URL = process.env.BETTER_AUTH_URL;
 const CLIENT_URL = process.env.CLIENT_URL;
 
+const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
+const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET;
+
 if (!BETTER_AUTH_SECRET) {
   throw new Error("BETTER_AUTH_SECRET is missing");
 }
@@ -19,6 +22,11 @@ if (!BETTER_AUTH_URL) {
 if (!CLIENT_URL) {
   throw new Error("CLIENT_URL is missing");
 }
+
+// console.log("Google OAuth configuration:", {
+//   clientIdLoaded: Boolean(GOOGLE_CLIENT_ID),
+//   clientSecretLoaded: Boolean(GOOGLE_CLIENT_SECRET),
+// });
 
 export const auth = betterAuth({
   appName: "WedPlan",
@@ -38,6 +46,19 @@ export const auth = betterAuth({
     maxPasswordLength: 128,
   },
 
+  // Google Authentication
+  socialProviders: {
+    ...(GOOGLE_CLIENT_ID && GOOGLE_CLIENT_SECRET
+      ? {
+          google: {
+            clientId: GOOGLE_CLIENT_ID,
+            clientSecret: GOOGLE_CLIENT_SECRET,
+          },
+        }
+      : {}),
+  },
+
+
   user: {
     additionalFields: {
       role: {
@@ -56,17 +77,17 @@ export const auth = betterAuth({
       },
 
       subscriptionPlan: {
-  type: ["free", "premium"],
-  required: false,
-  defaultValue: "free",
-  input: false,
-},
+        type: ["free", "premium"],
+        required: false,
+        defaultValue: "free",
+        input: false,
+      },
 
-subscriptionExpiresAt: {
-  type: "date",
-  required: false,
-  input: false,
-},
+      subscriptionExpiresAt: {
+        type: "date",
+        required: false,
+        input: false,
+      },
     },
   },
 
@@ -78,8 +99,10 @@ subscriptionExpiresAt: {
             requestedRole?: string;
           };
 
-          const { requestedRole: userRequestedRole, ...userFields } =
-            userData;
+          const {
+            requestedRole: userRequestedRole,
+            ...userFields
+          } = userData;
 
           const body = ctx?.body as
             | { requestedRole?: string }
@@ -91,7 +114,10 @@ subscriptionExpiresAt: {
           return {
             data: {
               ...userFields,
-              role: requestedRole === "vendor" ? "vendor" : "customer",
+              role:
+                requestedRole === "vendor"
+                  ? "vendor"
+                  : "customer",
             },
           };
         },
