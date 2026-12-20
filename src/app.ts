@@ -66,6 +66,7 @@ import adminRoutes from "./routes/admin.route.js";
 import bookingRoutes from "./routes/booking.route.js";
 import subscriptionRoutes from "./routes/subscription.route.js";
 
+import { handleStripeWebhook } from "./controllers/subscription.controller.js";
 const app = express();
 
 app.use(
@@ -77,6 +78,15 @@ app.use(
 
 // Better Auth handler - Express 5 catch-all route
 app.all("/api/auth/{*splat}", toNodeHandler(auth));
+
+
+// Stripe Webhook - Must be before express.json()
+app.post(
+  "/api/subscriptions/webhook",
+  express.raw({ type: "application/json" }),
+  handleStripeWebhook,
+);
+
 
 // JSON middleware
 app.use(express.json());

@@ -1,10 +1,18 @@
-
 import { Router } from "express";
-import { getMySubscription } from "../controllers/subscription.controller.js";
+
+import {
+  createCheckoutSession,
+  getMySubscription,
+} from "../controllers/subscription.controller.js";
+
+import { requireVendor } from "../middleware/require-vendor.middleware.js";
 
 const router = Router();
 
-router.get("/me", getMySubscription);
+// Get current vendor subscription
+router.get("/me", requireVendor, getMySubscription);
+
+// Create Stripe Checkout Session
+router.post("/checkout", requireVendor, createCheckoutSession);
 
 export default router;
-

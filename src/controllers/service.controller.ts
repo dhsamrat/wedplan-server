@@ -13,6 +13,7 @@ import type {
 
 
 
+
 export const createService = async (req: Request, res: Response) => {
   try {
     const session = await auth.api.getSession({
@@ -34,7 +35,6 @@ export const createService = async (req: Request, res: Response) => {
     }
 
     const db = getDB();
-
     const vendorId = new ObjectId(session.user.id);
 
     const vendor = await db.collection("user").findOne({
@@ -48,7 +48,6 @@ export const createService = async (req: Request, res: Response) => {
       });
     }
 
-    // Check Premium subscription expiry.
     const expiryDate = vendor.subscriptionExpiresAt
       ? new Date(vendor.subscriptionExpiresAt as Date | string)
       : null;
@@ -61,38 +60,13 @@ export const createService = async (req: Request, res: Response) => {
     if (subscriptionExpired) {
       await db.collection("user").updateOne(
         { _id: vendorId },
-        {
-          $set: {
-            subscriptionPlan: "free",
-          },
-        }
+        { $set: { subscriptionPlan: "free" } }
       );
     }
 
     const isPremium =
       vendor.subscriptionPlan === "premium" &&
       !subscriptionExpired;
-
-    const subscriptionPlan = isPremium ? "premium" : "free";
-
-    // Free Plan: Maximum 3 active services.
-    if (!isPremium) {
-      const activeServiceCount = await db
-        .collection<ServiceDocument>("services")
-        .countDocuments({
-          vendorId: session.user.id,
-          isActive: true,
-        });
-
-      if (activeServiceCount >= 3) {
-        return res.status(403).json({
-          success: false,
-          message:
-            "Free Plan allows only 3 active services. Upgrade to Premium for unlimited services.",
-          code: "FREE_PLAN_LIMIT_REACHED",
-        });
-      }
-    }
 
     const {
       title,
@@ -103,7 +77,6 @@ export const createService = async (req: Request, res: Response) => {
       images,
     } = req.body as CreateServiceInput;
 
-    // Validate service information.
     if (
       typeof title !== "string" ||
       title.trim().length < 3 ||
@@ -136,7 +109,7 @@ export const createService = async (req: Request, res: Response) => {
       location: location.trim(),
       images: Array.isArray(images) ? images : [],
       status: "pending",
-      isActive: true,
+      isActive: false,
       createdAt: new Date(),
       updatedAt: new Date(),
     };
@@ -149,7 +122,7 @@ export const createService = async (req: Request, res: Response) => {
       success: true,
       message: "Service submitted successfully for admin review.",
       serviceId: result.insertedId,
-      subscriptionPlan,
+      subscriptionPlan: isPremium ? "premium" : "free",
     });
   } catch (error) {
     console.error("Create service error:", error);
@@ -160,6 +133,7 @@ export const createService = async (req: Request, res: Response) => {
     });
   }
 };
+
 
 
 // Get Vendor's Services
